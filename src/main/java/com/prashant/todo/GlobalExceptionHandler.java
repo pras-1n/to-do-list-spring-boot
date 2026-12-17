@@ -15,6 +15,6 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, String>> invalid(MethodArgumentNotValidException e) {
         String msg = e.getBindingResult().getFieldErrors().get(0).getDefaultMessage();
-        return ResponseEntity.badRequest().body(Map.of("error", msg));
+        return ResponseEntity.badRequest().body(Map.of("error", "Invalid request body"));
     }
 }

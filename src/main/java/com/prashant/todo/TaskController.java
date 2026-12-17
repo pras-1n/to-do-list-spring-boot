@@ -15,24 +15,24 @@ public class TaskController {
     }
 
     @GetMapping
-    public List<Task> all(@RequestParam(required = false) Boolean completed) {
-        return service.findAll(completed);
+    public List<TaskResponse> all(@RequestParam(required = false) Boolean completed) {
+        return service.findAll(completed).stream().map(TaskResponse::from).toList();
     }
 
     @GetMapping("/overdue")
-    public List<Task> overdue() {
-        return service.overdue();
+    public List<TaskResponse> overdue() {
+        return service.overdue().stream().map(TaskResponse::from).toList();
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Task create(@Valid @RequestBody Task task) {
-        return service.create(task);
+    public TaskResponse create(@Valid @RequestBody TaskRequest request) {
+        return TaskResponse.from(service.create(request.toEntity()));
     }
 
     @PutMapping("/{id}")
-    public Task update(@PathVariable Long id, @Valid @RequestBody Task task) {
-        return service.update(id, task);
+    public TaskResponse update(@PathVariable Long id, @Valid @RequestBody TaskRequest request) {
+        return TaskResponse.from(service.update(id, request.toEntity()));
     }
 
     @DeleteMapping("/{id}")
