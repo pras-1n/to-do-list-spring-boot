@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>To-Do List</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font-family: system-ui, sans-serif;
+        background: #15161a;
+        color: #e6e6e6;
+        max-width: 640px;
+        margin: 40px auto;
+        padding: 0 16px;
+      }
+      h1 {
+        margin-bottom: 20px;
+      }
+      form {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 16px;
+      }
+      input[type="text"] {
+        flex: 1;
+      }
+      input,
+      button {
+        padding: 10px;
+        border-radius: 6px;
+        border: 1px solid #3a3d46;
+        background: #22242b;
+        color: inherit;
+        font-size: 14px;
+      }
+      button {
+        cursor: pointer;
+      }
+      button:hover {
+        background: #2d3039;
+      }
+      .filters {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 16px;
+      }
+      .filters button.active {
+        background: #3b6df0;
+        border-color: #3b6df0;
+      }
+      ul {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+      }
+      li {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 12px;
+        background: #1d1f25;
+        border-radius: 8px;
+        margin-bottom: 8px;
+      }
+      li.done .desc {
+        text-decoration: line-through;
+        opacity: 0.5;
+      }
+      .desc {
+        flex: 1;
+      }
+      .due {
+        font-size: 12px;
+        opacity: 0.7;
+      }
+      .due.overdue {
+        color: #ff6b6b;
+        opacity: 1;
+        font-weight: 600;
+      }
+      .del {
+        padding: 4px 10px;
+      }
+      #error {
+        color: #ff6b6b;
+        min-height: 20px;
+        margin-bottom: 8px;
+      }
+      .empty {
+        opacity: 0.5;
+        text-align: center;
+        padding: 24px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>To-Do List</h1>
+
+    <form id="addForm">
+      <input
+        type="text"
+        id="desc"
+        placeholder="What needs doing?"
+        autocomplete="off"
+      />
+      <input type="date" id="due" />
+      <button type="submit">Add</button>
+    </form>
+
+    <div id="error"></div>
+
+    <div class="filters">
+      <button data-filter="all" class="active">All</button>
+      <button data-filter="active">Active</button>
+      <button data-filter="completed">Completed</button>
+      <button data-filter="overdue">Overdue</button>
+    </div>
+
+    <ul id="list"></ul>
+
+    <script>
+      const API = "/api/tasks";
+      let filter = "all";
+
+      const urls = {
+        all: API,
+        active: API + "?completed=false",
+        completed: API + "?completed=true",
+        overdue: API + "/overdue",
+      };
+
+      function showError(msg) {
+        document.getElementById("error").textContent = msg || "";
+      }
+
+      async function request(url, options) {
+        const res = await fetch(url, options);
+        if (!res.ok) {
+          let msg = "Request failed (" + res.status + ")";
+          try {
+            msg = (await res.json()).error || msg;
+          } catch (e) {}
+          throw new Error(msg);
+        }
+        return res.status === 204 ? null : res.json();
+      }
+
+      async function load() {
+        try {
+          const tasks = await request(urls[filter]);
+          render(tasks);
+          showError("");
+        } catch (e) {
+          showError(e.message);
+        }
+      }
+
+      function render(tasks) {
+        const list = document.getElementById("list");
+        list.innerHTML = "";
+        if (tasks.length === 0) {
+          const p = document.createElement("div");
+          p.className = "empty";
+          p.textContent = "No tasks here.";
+          list.appendChild(p);
+          return;
+        }
+        const today = new Date().toISOString().slice(0, 10);
+
+        for (const t of tasks) {
+          const li = document.createElement("li");
+          if (t.completed) li.className = "done";
+
+          const box = document.createElement("input");
+          box.type = "checkbox";
+          box.checked = t.completed;
+          box.onchange = () => toggle(t);
+
+          const desc = document.createElement("span");
+          desc.className = "desc";
+          desc.textContent = t.description;
+
+          li.append(box, desc);
+
+          if (t.dueDate) {
+            const due = document.createElement("span");
+            const isOverdue = !t.completed && t.dueDate < today;
+            due.className = "due" + (isOverdue ? " overdue" : "");
+            due.textContent = (isOverdue ? "Overdue: " : "Due: ") + t.dueDate;
+            li.appendChild(due);
+          }
+
+          const del = document.createElement("button");
+          del.className = "del";
+          del.textContent = "✕";
+          del.onclick = () => remove(t.id);
+          li.appendChild(del);
+
+          list.appendChild(li);
+        }
+      }
+
+      async function toggle(t) {
+        try {
+          await request(API + "/" + t.id, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              description: t.description,
+              dueDate: t.dueDate,
+              completed: !t.completed,
+            }),
+          });
+          load();
+        } catch (e) {
+          showError(e.message);
+        }
+      }
+
+      async function remove(id) {
+        try {
+          await request(API + "/" + id, { method: "DELETE" });
+          load();
+        } catch (e) {
+          showError(e.message);
+        }
+      }
+
+      document.getElementById("addForm").onsubmit = async (e) => {
+        e.preventDefault();
+        const description = document.getElementById("desc").value;
+        const dueDate = document.getElementById("due").value || null;
+        try {
+          await request(API, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ description, dueDate }),
+          });
+          document.getElementById("desc").value = "";
+          document.getElementById("due").value = "";
+          load();
+        } catch (err) {
+          showError(err.message);
+        }
+      };
+
+      document.querySelectorAll(".filters button").forEach((b) => {
+        b.onclick = () => {
+          filter = b.dataset.filter;
+          document
+            .querySelectorAll(".filters button")
+            .forEach((x) => x.classList.toggle("active", x === b));
+          load();
+        };
+      });
+
+      load();
+    </script>
+  </body>
+</html>
